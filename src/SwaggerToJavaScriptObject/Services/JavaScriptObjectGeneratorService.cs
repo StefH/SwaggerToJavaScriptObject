@@ -113,6 +113,15 @@ public class JavaScriptObjectGeneratorService
 
         foreach (var property in element.EnumerateObject())
         {
+            if (property.Name == "x-amf-union")
+            {
+                if (TryConvertAmfUnionToTypeArray(property.Value, out var unionTypes))
+                {
+                    result["type"] = unionTypes;
+                    continue;
+                }
+            }
+
             var resolvedValue = ResolveElement(property.Value, allDefinitions, resolutionPath);
 
             if (property.Name == "format" &&
@@ -157,6 +166,31 @@ public class JavaScriptObjectGeneratorService
         }
 
         return result;
+    }
+
+    private static bool TryConvertAmfUnionToTypeArray(JsonElement unionElement, out JsonArray types)
+    {
+        types = [];
+
+        if (unionElement.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        foreach (var item in unionElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object ||
+                !item.TryGetProperty("type", out var typeProperty) ||
+                typeProperty.ValueKind != JsonValueKind.String)
+            {
+                types = [];
+                return false;
+            }
+
+            types.Add(typeProperty.GetString());
+        }
+
+        return types.Count > 0;
     }
 
     private static bool TryResolveReference(
