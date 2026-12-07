@@ -1,5 +1,5 @@
 ﻿@page "/"
-@inject SwaggerAnalyzerService AnalyzerService
+@inject AnalyzerService AnalyzerService
 @inject JavaScriptObjectGeneratorService GeneratorService
 @inject IJSRuntime JSRuntime
 
@@ -8,7 +8,7 @@
 <div class="container-fluid px-0">
     <h1 class="mb-3">Swagger to JavaScript Object</h1>
     <p class="text-muted mb-4">
-        Paste your Swagger / OpenAPI (JSON) or RAML (YAML) below, click <strong>Analyze</strong> to extract type definitions,
+        Paste your Swagger / OpenAPI (JSON) or RAML or YAML below, click <strong>Analyze</strong> to extract type definitions,
         select the types you need, then click <strong>Generate</strong> to produce JavaScript <code>const</code> declarations.
     </p>
 
@@ -137,7 +137,7 @@
 
         await Task.Yield(); // Allow UI to update
 
-        analyzeResult = AnalyzerService.Analyze(swaggerJson);
+        analyzeResult = await AnalyzerService.AnalyzeAsync(swaggerJson);
         if (analyzeResult.Error != null)
         {
             errorMessage = analyzeResult.Error;

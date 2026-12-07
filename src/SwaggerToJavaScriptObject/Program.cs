@@ -8,7 +8,7 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
-builder.Services.AddSingleton<SwaggerAnalyzerService>();
+builder.Services.AddSingleton<AnalyzerService>();
 builder.Services.AddSingleton<JavaScriptObjectGeneratorService>();
 
 await builder.Build().RunAsync();
