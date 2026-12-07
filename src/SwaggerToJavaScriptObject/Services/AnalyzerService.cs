@@ -1,28 +1,40 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.OpenApi;
+using Microsoft.OpenApi.Reader;
 using RamlToOpenApiConverter;
 using SwaggerToJavaScriptObject.Models;
 
 namespace SwaggerToJavaScriptObject.Services;
 
-public class SwaggerAnalyzerService
+public class AnalyzerService
 {
-    public AnalyzeResult Analyze(string input)
+    public async Task<AnalyzeResult> AnalyzeAsync(string input)
     {
         if (string.IsNullOrWhiteSpace(input))
         {
-            return new AnalyzeResult { Error = "Please enter a full Swagger/OpenAPI JSON document or a RAML YAML document." };
+            return new AnalyzeResult { Error = "Please enter a full Swagger/OpenAPI JSON document or a RAML or YAML document." };
         }
 
+        var inputTrimmed = input.TrimStart();
         string openApiJson;
-        if (input.TrimStart().StartsWith('{'))
+        if (inputTrimmed.StartsWith('{'))
         {
             openApiJson = input;
         }
-        else if (!TryNormalizeToOpenApiJson(input, out openApiJson))
+        else if (inputTrimmed.StartsWith("#%RAML") && !TryConvertRamlToOpenApiJson(input, out openApiJson))
         {
-            return new AnalyzeResult { Error = "Error converting input to OpenAPI JSON. Ensure you provided valid RAML (YAML)." };
+            return new AnalyzeResult { Error = "Error converting input to OpenAPI JSON. Ensure you provided valid RAML." };
         }
+
+        var (Success, OpenApiJson, Error) = await TryConvertYamlToOpenApiAsync(inputTrimmed);
+        if (!Success)
+        {
+            return new AnalyzeResult { Error = $"Error converting input to OpenAPI JSON. Ensure you provided valid YAML. Error(s): {Error}" };
+        }
+
+        openApiJson = OpenApiJson;
 
         try
         {
@@ -181,19 +193,19 @@ public class SwaggerAnalyzerService
         return (root.ToJsonString(), addedNames);
     }
 
-    private static bool TryNormalizeToOpenApiJson(string input, out string result)
+    private static bool TryConvertRamlToOpenApiJson(string input, out string openApiJson)
     {
         var tempFilePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.raml");
 
         try
         {
             File.WriteAllText(tempFilePath, input);
-            result = new RamlConverter().Convert(tempFilePath);
+            openApiJson = new RamlConverter().Convert(tempFilePath, OpenApiSpecVersion.OpenApi3_2);
             return true;
         }
         catch (Exception)
         {
-            result = string.Empty;
+            openApiJson = string.Empty;
             return false;
         }
         finally
@@ -209,6 +221,34 @@ public class SwaggerAnalyzerService
             {
                 // Ignore cleanup failures (e.g., file locked by converter)
             }
+        }
+    }
+
+    private static async Task<(bool Success, string OpenApiJson, string? Error)> TryConvertYamlToOpenApiAsync(string input)
+    {
+        var settings = new OpenApiReaderSettings();
+        settings.AddYamlReader();
+
+        try
+        {
+            using var stream = new MemoryStream(Encoding.Default.GetBytes(input));
+            var (document, diagnostic) = await OpenApiDocument.LoadAsync(stream, settings: settings);
+
+            if (document == null)
+            {
+                return (false, string.Empty, "document is null");
+            }
+
+            if (diagnostic?.Errors.Count > 0)
+            {
+                return (false, string.Empty, string.Join(", ", diagnostic.Errors.Select(e => e.Message)));
+            }
+
+            return (true, await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2), null);
+        }
+        catch (Exception ex)
+        {
+            return (false, string.Empty, ex.Message);
         }
     }
 }
